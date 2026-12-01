@@ -2167,3 +2167,136 @@ h2 em {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   EP3 · Panel interno, pedidos y mensajes de formulario
+   ========================================================================== */
+.form-error {
+  background: #fbeaea;
+  border: 1px solid #e6b8b8;
+  border-radius: 8px;
+  color: #8a1f1f;
+  font-size: 0.92rem;
+  margin: 0.5rem 0;
+  padding: 0.65rem 0.9rem;
+}
+
+.panel-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  overflow-x: auto;
+  padding: 1.5rem;
+}
+
+.stats-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  margin-bottom: 2rem;
+}
+
+.admin-grid {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: minmax(280px, 0.9fr) 1.4fr;
+}
+
+@media (max-width: 900px) {
+  .admin-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.auth-form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.auth-form label {
+  display: grid;
+  font-size: 0.88rem;
+  gap: 0.3rem;
+}
+
+.auth-form input,
+.auth-form select,
+.auth-form textarea {
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  font: inherit;
+  padding: 0.55rem 0.7rem;
+}
+
+.form-row {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 1fr 1fr;
+}
+
+.data-table {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  width: 100%;
+}
+
+.data-table th,
+.data-table td {
+  border-bottom: 1px solid var(--hairline);
+  padding: 0.55rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.data-table th {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.table-actions {
+  display: flex;
+  gap: 0.75rem;
+  white-space: nowrap;
+}
+
+.small {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.status-badge {
+  border-radius: 999px;
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.15rem 0.6rem;
+  white-space: nowrap;
+}
+
+.status-paid,
+.status-read { background: #e3f1e6; color: #1f6b35; }
+.status-pending_payment,
+.status-unread { background: #fbf2dc; color: var(--gold-ink); }
+.status-rejected { background: #fbeaea; color: #8a1f1f; }
+.status-cancelled,
+.status-replied { background: #eceff0; color: var(--ink-muted); }
+
+.message-item {
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 0.9rem;
+}
+
+.message-head {
+  align-items: center;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  margin-bottom: 0.25rem;
+}
+
+.add-link-btn:disabled,
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}

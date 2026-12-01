@@ -1,234 +1,332 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { bffService, contactService, productService } from '../services'
+import { bffService, contactService, getErrorMessage, orderService, productService } from '../services'
+import { formatCurrency } from '../utils/formatters'
+import { STATUS_LABELS, formatDate } from './MisPedidos'
 
+const CATEGORIES = ['Tortas', 'Bollería', 'Pasteles', 'Galletas', 'Panadería', 'Brunch']
+
+const EMPTY_FORM = {
+  name: '',
+  description: '',
+  price: '',
+  stock: '',
+  category: 'Tortas',
+  imageUrl: '',
+}
+
+/**
+ * Panel interno con vistas distintas según el rol (restricción en el FRONTEND):
+ * - ADMIN:  métricas, CRUD de productos, mensajes de contacto y órdenes.
+ * - SELLER: solo lectura de productos y órdenes (como piden las instrucciones).
+ * El backend aplica las mismas reglas: si un SELLER intenta un POST /products recibe 403.
+ */
 export default function AdminDashboardPage() {
-  const { user, logout } = useAuth()
+  const { user, role, logout } = useAuth()
+  const isAdmin = role === 'ADMIN'
+
   const [stats, setStats] = useState(null)
   const [products, setProducts] = useState([])
   const [messages, setMessages] = useState([])
+  const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
-  const [messageError, setMessageError] = useState('')
-  const [productForm, setProductForm] = useState({
-    name: '',
-    description: '',
-    price: '',
-    stock: '',
-    category: 'Tortas',
-    imageUrl: '',
-  })
-
-  const totalProducts = useMemo(
-    () => products.length || stats?.totalProducts || 0,
-    [products, stats],
-  )
+  const [error, setError] = useState('')
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [editingId, setEditingId] = useState(null)
 
   useEffect(() => {
-    const loadAdminData = async () => {
-      try {
-        const [dashboardRes, productsRes, messagesRes] = await Promise.all([
-          bffService.getAdminDashboard(),
-          productService.getAll(),
-          contactService.getAll(),
-        ])
+    // Cada rol pide solo lo que tiene permitido ver.
+    const requests = isAdmin
+      ? [productService.getAll(), orderService.getAll(), bffService.getAdminDashboard(), contactService.getAll()]
+      : [productService.getAll(), orderService.getAll()]
 
-        setStats(dashboardRes?.data || null)
-        setProducts(productsRes?.data || [])
-        setMessages(messagesRes?.data || [])
-      } catch (error) {
-        console.error('Error loading admin data', error)
-        setMessageError('No se pudo cargar el panel administrativo.')
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    loadAdminData()
-  }, [])
-
-  const handleProductChange = (event) => {
-    const { name, value } = event.target
-    setProductForm((current) => ({ ...current, [name]: value }))
-  }
-
-  const handleProductSubmit = async (event) => {
-    event.preventDefault()
-
-    try {
-      const payload = {
-        name: productForm.name,
-        description: productForm.description,
-        price: Number(productForm.price),
-        stock: Number(productForm.stock),
-        category: productForm.category,
-        imageUrl: productForm.imageUrl,
-      }
-
-      const { data } = await productService.create(payload)
-      setProducts((current) => [data, ...current])
-      setProductForm({
-        name: '',
-        description: '',
-        price: '',
-        stock: '',
-        category: 'Tortas',
-        imageUrl: '',
+    // Promise.all: las peticiones salen en paralelo, no una tras otra.
+    Promise.all(requests)
+      .then(([productsRes, ordersRes, dashboardRes, messagesRes]) => {
+        setProducts(productsRes.data)
+        setOrders(ordersRes.data)
+        if (isAdmin) {
+          setStats(dashboardRes.data)
+          setMessages(messagesRes.data)
+        }
       })
-    } catch (error) {
-      console.error('Error creating product', error)
-      setMessageError('No se pudo crear el producto.')
+      .catch((err) => setError(getErrorMessage(err, 'No se pudo cargar el panel.')))
+      .finally(() => setLoading(false))
+  }, [isAdmin])
+
+  // ------------------------------------------------------------ productos (CRUD)
+
+  function handleChange(event) {
+    const { name, value } = event.target
+    setForm((current) => ({ ...current, [name]: value }))
+  }
+
+  function startEdit(product) {
+    setEditingId(product.id)
+    setForm({
+      name: product.name,
+      description: product.description || '',
+      price: String(product.price),
+      stock: String(product.stock),
+      category: product.category,
+      imageUrl: product.imageUrl || '',
+    })
+  }
+
+  function cancelEdit() {
+    setEditingId(null)
+    setForm(EMPTY_FORM)
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setError('')
+
+    // Mismo formato que ProductRequest en el backend
+    const payload = {
+      name: form.name.trim(),
+      description: form.description.trim(),
+      price: Number(form.price),
+      stock: Number(form.stock),
+      category: form.category,
+      imageUrl: form.imageUrl.trim() || null,
+    }
+
+    try {
+      if (editingId) {
+        const { data } = await productService.update(editingId, payload) // PUT
+        setProducts((current) => current.map((p) => (p.id === editingId ? data : p)))
+      } else {
+        const { data } = await productService.create(payload) // POST
+        setProducts((current) => [data, ...current])
+      }
+      cancelEdit()
+    } catch (err) {
+      setError(getErrorMessage(err, 'No se pudo guardar el producto.'))
     }
   }
 
-  const handleDeleteProduct = async (id) => {
+  async function handleDelete(product) {
+    if (!window.confirm(`¿Eliminar "${product.name}"?`)) return
     try {
-      await productService.delete(id)
-      setProducts((current) => current.filter((product) => product.id !== id))
-    } catch (error) {
-      console.error('Error deleting product', error)
-      setMessageError('No se pudo eliminar el producto.')
+      await productService.delete(product.id) // DELETE → 204 No Content
+      setProducts((current) => current.filter((p) => p.id !== product.id))
+    } catch (err) {
+      setError(getErrorMessage(err, 'No se pudo eliminar el producto.'))
     }
   }
 
-  const handleMarkAsRead = async (id) => {
+  // ------------------------------------------------------------ mensajes
+
+  async function handleMarkAsRead(id) {
     try {
-      await contactService.markAsRead(id)
-      setMessages((current) =>
-        current.map((message) =>
-          message.id === id ? { ...message, read: true } : message,
-        ),
+      const { data } = await contactService.markAsRead(id) // PATCH → devuelve el mensaje actualizado
+      setMessages((current) => current.map((m) => (m.id === id ? data : m)))
+      setStats((current) =>
+        current ? { ...current, unreadMessagesCount: Math.max(0, current.unreadMessagesCount - 1) } : current,
       )
-    } catch (error) {
-      console.error('Error updating message', error)
-      setMessageError('No se pudo actualizar el mensaje.')
+    } catch (err) {
+      setError(getErrorMessage(err, 'No se pudo actualizar el mensaje.'))
     }
   }
+
+  const paidTotal = orders
+    .filter((order) => order.status === 'PAID')
+    .reduce((sum, order) => sum + Number(order.total), 0)
 
   return (
     <main className="page">
       <section className="container page-heading">
-        <p className="eyebrow">Panel de administración</p>
+        <p className="eyebrow">{isAdmin ? 'Panel de administración' : 'Panel de vendedor'}</p>
         <h1>Bienvenido, {user?.fullName || user?.email}</h1>
-        <button className="button button-primary" onClick={logout}>Cerrar sesión</button>
+        <button className="button button-secondary" onClick={logout}>Cerrar sesión</button>
       </section>
 
-      {messageError && (
+      {error && (
         <div className="container">
-          <p className="form-error">{messageError}</p>
+          <p className="form-error" role="alert">{error}</p>
         </div>
       )}
 
       {loading ? (
         <section className="container">
-          <p>Cargando métricas...</p>
+          <p>Cargando panel…</p>
         </section>
       ) : (
         <>
-          <section className="container" style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', marginBottom: '2rem' }}>
-            <article className="auth-card" style={{ padding: '1.5rem' }}>
-              <p className="eyebrow">Usuarios</p>
-              <h2>{stats?.totalUsers ?? 0}</h2>
-            </article>
-            <article className="auth-card" style={{ padding: '1.5rem' }}>
+          <section className="container stats-grid">
+            {isAdmin && (
+              <article className="panel-card">
+                <p className="eyebrow">Usuarios</p>
+                <h2>{stats?.totalUsers ?? 0}</h2>
+              </article>
+            )}
+            <article className="panel-card">
               <p className="eyebrow">Productos</p>
-              <h2>{totalProducts}</h2>
+              <h2>{products.length}</h2>
             </article>
-            <article className="auth-card" style={{ padding: '1.5rem' }}>
-              <p className="eyebrow">Mensajes sin leer</p>
-              <h2>{stats?.unreadMessages ?? messages.filter((message) => !message.read).length}</h2>
+            <article className="panel-card">
+              <p className="eyebrow">Ventas pagadas</p>
+              <h2>{formatCurrency(paidTotal)}</h2>
             </article>
+            {isAdmin && (
+              <article className="panel-card">
+                <p className="eyebrow">Mensajes sin leer</p>
+                <h2>{stats?.unreadMessagesCount ?? 0}</h2>
+              </article>
+            )}
           </section>
 
-          <section className="container" style={{ display: 'grid', gap: '2rem', gridTemplateColumns: '1.1fr 1fr' }}>
-            <div className="auth-card" style={{ padding: '1.5rem' }}>
-              <p className="eyebrow">Crear producto</p>
-              <form onSubmit={handleProductSubmit} className="auth-form">
-                <label>
-                  <span>Nombre</span>
-                  <input name="name" value={productForm.name} onChange={handleProductChange} required />
-                </label>
-                <label>
-                  <span>Descripción</span>
-                  <textarea name="description" value={productForm.description} onChange={handleProductChange} rows="3" required />
-                </label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <section className={`container ${isAdmin ? 'admin-grid' : ''}`}>
+            {isAdmin && (
+              <div className="panel-card">
+                <p className="eyebrow">{editingId ? 'Editar producto' : 'Crear producto'}</p>
+                <form onSubmit={handleSubmit} className="auth-form">
                   <label>
-                    <span>Precio</span>
-                    <input type="number" name="price" value={productForm.price} onChange={handleProductChange} required />
+                    <span>Nombre</span>
+                    <input name="name" value={form.name} onChange={handleChange} required />
                   </label>
                   <label>
-                    <span>Stock</span>
-                    <input type="number" name="stock" value={productForm.stock} onChange={handleProductChange} required />
+                    <span>Descripción</span>
+                    <textarea name="description" value={form.description} onChange={handleChange} rows="3" />
                   </label>
-                </div>
-                <label>
-                  <span>Categoría</span>
-                  <select name="category" value={productForm.category} onChange={handleProductChange}>
-                    <option value="Tortas">Tortas</option>
-                    <option value="Bollería">Bollería</option>
-                    <option value="Pasteles">Pasteles</option>
-                    <option value="Galletas">Galletas</option>
-                    <option value="Panadería">Panadería</option>
-                    <option value="Brunch">Brunch</option>
-                  </select>
-                </label>
-                <label>
-                  <span>URL de imagen</span>
-                  <input name="imageUrl" value={productForm.imageUrl} onChange={handleProductChange} placeholder="https://..." />
-                </label>
-                <button type="submit" className="button button-primary">Guardar producto</button>
-              </form>
-            </div>
-
-            <div className="auth-card" style={{ padding: '1.5rem' }}>
-              <p className="eyebrow">Productos</p>
-              <div style={{ display: 'grid', gap: '0.75rem' }}>
-                {products.length === 0 ? (
-                  <p>No hay productos disponibles.</p>
-                ) : (
-                  products.map((product) => (
-                    <div key={product.id} style={{ border: '1px solid #ddd', borderRadius: '8px', padding: '0.75rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
-                      <div>
-                        <strong>{product.name}</strong>
-                        <div className="small">{product.category}</div>
-                      </div>
-                      <button className="button button-primary" type="button" onClick={() => handleDeleteProduct(product.id)}>
-                        Eliminar
+                  <div className="form-row">
+                    <label>
+                      <span>Precio</span>
+                      <input type="number" min="0" name="price" value={form.price} onChange={handleChange} required />
+                    </label>
+                    <label>
+                      <span>Stock</span>
+                      <input type="number" min="0" name="stock" value={form.stock} onChange={handleChange} required />
+                    </label>
+                  </div>
+                  <label>
+                    <span>Categoría</span>
+                    <select name="category" value={form.category} onChange={handleChange}>
+                      {CATEGORIES.map((category) => (
+                        <option key={category} value={category}>{category}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>URL de imagen (opcional)</span>
+                    <input name="imageUrl" value={form.imageUrl} onChange={handleChange} placeholder="https://..." />
+                  </label>
+                  <div className="form-row">
+                    <button type="submit" className="button button-primary">
+                      {editingId ? 'Guardar cambios' : 'Crear producto'}
+                    </button>
+                    {editingId && (
+                      <button type="button" className="button button-secondary" onClick={cancelEdit}>
+                        Cancelar
                       </button>
-                    </div>
-                  ))
-                )}
+                    )}
+                  </div>
+                </form>
               </div>
+            )}
+
+            <div className="panel-card">
+              <p className="eyebrow">Productos</p>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Nombre</th>
+                    <th>Categoría</th>
+                    <th>Precio</th>
+                    <th>Stock</th>
+                    {isAdmin && <th aria-label="Acciones" />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map((product) => (
+                    <tr key={product.id}>
+                      <td>{product.name}</td>
+                      <td>{product.category}</td>
+                      <td>{formatCurrency(product.price)}</td>
+                      <td>{product.stock}</td>
+                      {isAdmin && (
+                        <td className="table-actions">
+                          <button type="button" className="text-button" onClick={() => startEdit(product)}>Editar</button>
+                          <button type="button" className="text-button" onClick={() => handleDelete(product)}>Eliminar</button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </section>
 
           <section className="container" style={{ marginTop: '2rem' }}>
-            <div className="auth-card" style={{ padding: '1.5rem' }}>
-              <p className="eyebrow">Mensajes de contacto</p>
-              <div style={{ display: 'grid', gap: '0.75rem' }}>
+            <div className="panel-card">
+              <p className="eyebrow">Órdenes</p>
+              {orders.length === 0 ? (
+                <p>Aún no hay órdenes.</p>
+              ) : (
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Orden</th>
+                      <th>Fecha</th>
+                      <th>Cliente</th>
+                      <th>Detalle</th>
+                      <th>Total</th>
+                      <th>Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orders.map((order) => (
+                      <tr key={order.buyOrder}>
+                        <td>{order.buyOrder}</td>
+                        <td>{formatDate(order.createdAt)}</td>
+                        <td>{order.customerName}<div className="small">{order.userEmail}</div></td>
+                        <td>{order.items.map((item) => `${item.quantity}× ${item.productName}`).join(', ')}</td>
+                        <td>{formatCurrency(order.total)}</td>
+                        <td>
+                          <span className={`status-badge status-${order.status.toLowerCase()}`}>
+                            {STATUS_LABELS[order.status]}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </section>
+
+          {isAdmin && (
+            <section className="container" style={{ marginTop: '2rem' }}>
+              <div className="panel-card">
+                <p className="eyebrow">Mensajes de contacto</p>
                 {messages.length === 0 ? (
                   <p>No tienes mensajes.</p>
                 ) : (
-                  messages.map((message) => (
-                    <div key={message.id} style={{ border: '1px solid #ddd', borderRadius: '8px', padding: '0.9rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', marginBottom: '0.5rem' }}>
-                        <strong>{message.name}</strong>
-                        <span>{message.read ? 'Leído' : 'Nuevo'}</span>
+                  <div style={{ display: 'grid', gap: '0.75rem' }}>
+                    {messages.map((message) => (
+                      <div key={message.id} className="message-item">
+                        <div className="message-head">
+                          <strong>{message.name}</strong>
+                          <span className={`status-badge status-${message.status.toLowerCase()}`}>
+                            {message.status === 'UNREAD' ? 'Nuevo' : 'Leído'}
+                          </span>
+                        </div>
+                        <div className="small">{message.email} · {formatDate(message.createdAt)}</div>
+                        <div><strong>{message.subject}</strong></div>
+                        <p>{message.message}</p>
+                        {message.status === 'UNREAD' && (
+                          <button type="button" className="text-button" onClick={() => handleMarkAsRead(message.id)}>
+                            Marcar como leído
+                          </button>
+                        )}
                       </div>
-                      <div>{message.email}</div>
-                      <div>{message.subject}</div>
-                      <p>{message.message}</p>
-                      {!message.read && (
-                        <button type="button" className="button button-primary" onClick={() => handleMarkAsRead(message.id)}>
-                          Marcar como leído
-                        </button>
-                      )}
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 )}
               </div>
-            </div>
-          </section>
+            </section>
+          )}
         </>
       )}
     </main>
