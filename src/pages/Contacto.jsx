@@ -11,7 +11,10 @@ export default function Contacto({ quote = null }) {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    const formData = new FormData(event.currentTarget)
+    // Se guarda el <form> ANTES del await: después de una espera, React deja
+    // event.currentTarget en null y llamar a .reset() lanzaría un error.
+    const form = event.currentTarget
+    const formData = new FormData(form)
     const payload = {
       name: formData.get('name'),
       email: formData.get('email'),
@@ -26,7 +29,7 @@ export default function Contacto({ quote = null }) {
     try {
       await contactService.send(payload)
       setSubmitted(true)
-      event.currentTarget.reset()
+      form.reset()
     } catch (err) {
       setError(err?.response?.data?.message || 'No se pudo enviar tu mensaje. Intenta nuevamente.')
     } finally {
