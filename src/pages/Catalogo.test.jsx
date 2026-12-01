@@ -3,9 +3,37 @@ import { describe, it, expect, vi } from 'vitest'
 import Catalogo from './Catalogo'
 import { products } from '../data/products'
 
+// El catálogo ahora viene del backend. En los tests se simula la respuesta del BFF
+// (mock) para no depender de un servidor encendido.
+vi.mock('../services', async () => {
+  const { products: local } = await import('../data/products')
+  const apiProducts = local.map((p, index) => ({
+    id: index + 1,
+    name: p.name,
+    description: p.description,
+    price: p.price,
+    stock: 10,
+    category: p.category,
+    imageUrl: null,
+    active: true,
+    sizes: p.sizes || [],
+  }))
+  return {
+    bffService: {
+      getCatalogView: vi.fn().mockResolvedValue({
+        data: { products: apiProducts, categories: [], totalProducts: apiProducts.length },
+      }),
+    },
+  }
+})
+
+// Espera a que llegue la respuesta (simulada) del backend y se dibujen las tarjetas
+const waitForCatalog = () => screen.findAllByRole('article')
+
 describe('Página de Catálogo', () => {
-  it('muestra el catálogo y permite abrir y cerrar los detalles de Macarons', () => {
+  it('muestra el catálogo y permite abrir y cerrar los detalles de Macarons', async () => {
     render(<Catalogo />)
+    await waitForCatalog()
 
     expect(screen.getByText(/Descubre nuestras/i)).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -26,8 +54,9 @@ describe('Página de Catálogo', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('muestra mensaje de "sin resultados" al buscar algo que no existe y restaura todos los productos', () => {
+  it('muestra mensaje de "sin resultados" al buscar algo que no existe y restaura todos los productos', async () => {
     render(<Catalogo />)
+    await waitForCatalog()
     const searchInput = screen.getByPlaceholderText(/Buscar creación o relleno/i)
     fireEvent.change(searchInput, { target: { value: 'producto inexistente 123' } })
     expect(screen.getByText(/No encontramos esa creación/i)).toBeInTheDocument()
@@ -44,8 +73,9 @@ describe('Página de Catálogo', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('clasifica productos en Tortas, Bollería, Pasteles, Galletas y Brunch con imágenes únicas', () => {
+  it('clasifica productos en Tortas, Bollería, Pasteles, Galletas y Brunch con imágenes únicas', async () => {
     render(<Catalogo />)
+    await waitForCatalog()
 
     expect(screen.getByRole('button', { name: 'Tortas' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Bollería' })).toBeInTheDocument()
@@ -70,16 +100,18 @@ describe('Página de Catálogo', () => {
     expect(new Set(products.map((p) => p.image)).size).toBe(products.length)
   })
 
-  it('muestra marcadores de posición minimalistas (skeleton screens) mientras carga o cambia de categoría', () => {
+  it('muestra marcadores de posición minimalistas (skeleton screens) mientras carga o cambia de categoría', async () => {
+    const { rerender } = render(<Catalogo loading />)
+
+    // Mientras llega la respuesta del backend se ve el skeleton
+    expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryAllByRole('article')).toHaveLength(0)
+
+    rerender(<Catalogo loading={false} />)
+    expect(await waitForCatalog()).toHaveLength(products.length)
+
     vi.useFakeTimers()
     try {
-      const { rerender } = render(<Catalogo loading />)
-
-      expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true')
-      expect(screen.queryAllByRole('article')).toHaveLength(0)
-
-      rerender(<Catalogo loading={false} />)
-      expect(screen.getAllByRole('article')).toHaveLength(products.length)
 
       fireEvent.click(screen.getByRole('button', { name: 'Bollería' }))
       expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true')
@@ -95,7 +127,7 @@ describe('Página de Catálogo', () => {
     }
   })
 
-  it('ofrece exactamente 3 tamaños adaptados a cada tipo de torta y actualiza el precio al elegir tamaño', () => {
+  it('ofrece exactamente 3 tamaños adaptados a cada tipo de torta y actualiza el precio al elegir tamaño', async () => {
     const tortas = products.filter((p) => p.category === 'Tortas')
     expect(tortas.length).toBeGreaterThan(0)
     for (const torta of tortas) {
@@ -103,6 +135,7 @@ describe('Página de Catálogo', () => {
     }
 
     render(<Catalogo />)
+    await waitForCatalog()
     const sacherTitle = screen.getByRole('heading', { name: /Torta Sacher/i })
     const sacherCard = sacherTitle.closest('article')
     fireEvent.click(sacherCard.querySelector('.text-button'))
@@ -118,9 +151,10 @@ describe('Página de Catálogo', () => {
     expect(screen.queryByRole('button', { name: /\+ Bolsa/i })).not.toBeInTheDocument()
   })
 
-  it('despliega el popup al pulsar Añadir al carrito en productos con distintos sabores o tamaños y exige elegir antes de agregar', () => {
+  it('despliega el popup al pulsar Añadir al carrito en productos con distintos sabores o tamaños y exige elegir antes de agregar', async () => {
     const onOpenCart = vi.fn()
     render(<Catalogo onOpenCart={onOpenCart} />)
+    await waitForCatalog()
 
     const croissantTitle = screen.getByRole('heading', { name: /Croissant relleno artesanal/i })
     const croissantCard = croissantTitle.closest('article')

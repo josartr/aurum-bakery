@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import MediaImage from '../components/MediaImage'
 import { ProductGridSkeleton } from '../components/ProductSkeleton'
-import { products } from '../data/products'
+import { useCatalog } from '../hooks/useCatalog'
 import { useCart } from '../hooks/useCart'
 import { formatCurrency } from '../utils/formatters'
 
@@ -9,6 +9,8 @@ const CATEGORY_ORDER = ['Todos', 'Tortas', 'Bollería', 'Pasteles', 'Galletas', 
 
 export default function Catalogo({ onOpenCart, loading = false }) {
   const { addItem } = useCart()
+  // Los productos vienen del backend (BFF). catalogLoading = esperando la respuesta HTTP.
+  const { products, loading: catalogLoading, error: catalogError } = useCatalog()
   const [selectedProduct, setSelectedProduct] = useState(null)
   const [selectedOption, setSelectedOption] = useState('')
   const [selectedSize, setSelectedSize] = useState(null)
@@ -41,7 +43,7 @@ export default function Catalogo({ onOpenCart, loading = false }) {
     return matchesCategory && matchesSearch
   })
 
-  const showSkeleton = loading || isTransitioning
+  const showSkeleton = loading || catalogLoading || isTransitioning
 
   function handleCategorySelect(category) {
     if (category === activeCategory) return
@@ -77,15 +79,17 @@ export default function Catalogo({ onOpenCart, loading = false }) {
     const productToAdd = chosenSize
         ? { ...product, price: chosenSize.price, unit: chosenSize.label }
         : product
-    const finalOption = chosenSize ? `${chosenSize.label} · ${chosenOption}` : chosenOption
 
-    addItem(productToAdd, finalOption, 1)
+    // El tamaño viaja separado de la variedad: el backend lo usa para buscar el precio real.
+    addItem(productToAdd, chosenOption, 1, chosenSize?.label || null)
     const key = product.id || product.name
     setAddedKey(key)
     window.setTimeout(() => {
       setAddedKey((current) => (current === key ? '' : current))
     }, 1500)
   }
+
+  const isSoldOut = (product) => product.stock !== undefined && product.stock <= 0
 
   function handleCardAddClick(product) {
     if (requiresSelection(product)) {
@@ -151,6 +155,12 @@ export default function Catalogo({ onOpenCart, loading = false }) {
           </label>
         </section>
 
+        {catalogError && (
+            <section className="container">
+              <p className="form-error" role="note">{catalogError}</p>
+            </section>
+        )}
+
         <section className="container catalog-summary" aria-live="polite">
           <p>
             {showSkeleton ? (
@@ -197,8 +207,9 @@ export default function Catalogo({ onOpenCart, loading = false }) {
                               type="button"
                               className="add-link-btn"
                               onClick={() => handleCardAddClick(product)}
+                              disabled={isSoldOut(product)}
                           >
-                            {isAdded ? 'Agregado ✓' : 'Añadir al carrito'}
+                            {isSoldOut(product) ? 'Agotado' : isAdded ? 'Agregado ✓' : 'Añadir al carrito'}
                           </button>
                         </div>
                       </div>
@@ -296,8 +307,9 @@ export default function Catalogo({ onOpenCart, loading = false }) {
                           type="button"
                           className="button button-primary"
                           onClick={handleModalAdd}
+                          disabled={isSoldOut(selectedProduct)}
                       >
-                        Añadir al carrito
+                        {isSoldOut(selectedProduct) ? 'Agotado' : 'Añadir al carrito'}
                       </button>
                     </div>
                   </div>
