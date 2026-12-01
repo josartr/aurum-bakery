@@ -1,29 +1,48 @@
-
 import { useState } from 'react'
+import { useAuth } from '../context/AuthContext'
+import { authService, getErrorMessage } from '../services'
 
-export default function RegisterPage() {
+const MIN_PASSWORD = 8
+
+export default function RegisterPage({ onNavigate }) {
+  const { login } = useAuth()
   const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmar, setConfirmar] = useState('')
-  const [mensaje, setMensaje] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    setError('')
 
-    if (password.length < 8) {
-      setMensaje('La contraseña debe tener al menos 8 caracteres.')
+    // Validación en el cliente: respuesta inmediata al usuario.
+    // El backend vuelve a validar (@NotBlank, @Email, @Size): nunca se confía solo en el front.
+    if (password.length < MIN_PASSWORD) {
+      setError(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`)
       return
     }
-
     if (password !== confirmar) {
-      setMensaje('Las contraseñas no coinciden.')
+      setError('Las contraseñas no coinciden.')
       return
     }
 
-    setMensaje(
-      'Datos validados correctamente. El registro estará disponible al conectar el backend.'
-    )
+    setLoading(true)
+    try {
+      // POST /api/v1/auth/register → crea un usuario CLIENT y responde con su JWT
+      const data = await authService.register({
+        fullName: nombre.trim(),
+        email: email.trim(),
+        password,
+      })
+      login(data, '/catalogo')
+    } catch (err) {
+      // 409 si el email ya existe
+      setError(getErrorMessage(err, 'No fue posible crear la cuenta.'))
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -41,8 +60,10 @@ export default function RegisterPage() {
             <input
               id="registro-nombre"
               type="text"
+              autoComplete="name"
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
+              minLength={2}
               required
             />
           </div>
@@ -52,6 +73,7 @@ export default function RegisterPage() {
             <input
               id="registro-email"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -63,9 +85,10 @@ export default function RegisterPage() {
             <input
               id="registro-password"
               type="password"
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              minLength={8}
+              minLength={MIN_PASSWORD}
               required
             />
           </div>
@@ -75,25 +98,25 @@ export default function RegisterPage() {
             <input
               id="registro-confirmar"
               type="password"
+              autoComplete="new-password"
               value={confirmar}
               onChange={(e) => setConfirmar(e.target.value)}
               required
             />
           </div>
 
-          <button className="button button-primary" type="submit">
-            Verificar datos
+          <button className="button button-primary" type="submit" disabled={loading}>
+            {loading ? 'Creando cuenta…' : 'Crear cuenta'}
           </button>
 
-          {mensaje && <p role="status">{mensaje}</p>}
+          {error && <p className="form-error" role="alert">{error}</p>}
 
-            <p style={{ marginTop: '1rem' }}>
+          <p style={{ marginTop: '1rem' }}>
             ¿Ya tienes una cuenta?{' '}
-            <a href="#/login" className="text-button">
-                Iniciar sesión
-            </a>
-            </p>
-
+            <button type="button" className="text-button" onClick={() => onNavigate?.('login')}>
+              Iniciar sesión
+            </button>
+          </p>
         </form>
       </section>
     </main>

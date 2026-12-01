@@ -7,7 +7,7 @@ import { BrandMark, CartIcon } from './BrandLogo'
 function Header({ page, onNavigate, onOpenCart }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const { itemCount } = useCart()
-  const { user, role, isAuthenticated, logout } = useAuth()
+  const { user, isAuthenticated, hasRole, logout } = useAuth()
 
   function navigate(nextPage) {
     onNavigate(nextPage)
@@ -15,9 +15,8 @@ function Header({ page, onNavigate, onOpenCart }) {
   }
 
   function handleLogout() {
-    logout()
     setMenuOpen(false)
-    onNavigate('inicio')
+    logout() // limpia token + usuario y lleva al login
   }
 
   return (
@@ -39,13 +38,21 @@ function Header({ page, onNavigate, onOpenCart }) {
                 </button>
             ))}
 
-            {/* Enlace visible solo para administradores */}
-            {isAuthenticated && role === 'ADMIN' && (
+            {/* El menú cambia según el rol: cada usuario solo ve lo que puede usar */}
+            {hasRole('ADMIN', 'SELLER') && (
                 <button
                     className={page === 'admin' ? 'nav-link active' : 'nav-link'}
                     onClick={() => navigate('admin')}
                 >
-                  Admin
+                  {hasRole('ADMIN') ? 'Admin' : 'Panel vendedor'}
+                </button>
+            )}
+            {hasRole('CLIENT') && (
+                <button
+                    className={page === 'pedidos' ? 'nav-link active' : 'nav-link'}
+                    onClick={() => navigate('pedidos')}
+                >
+                  Mis pedidos
                 </button>
             )}
           </nav>
