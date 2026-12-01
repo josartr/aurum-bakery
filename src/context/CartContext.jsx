@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CartContext } from './cartContextObject'
 
-const CART_KEY = 'aurum_cart_items'
+// v2: los ítems ahora guardan el id numérico del backend y el tamaño por separado
+const CART_KEY = 'aurum_cart_items_v2'
 
 function readInitialCart() {
   try {
@@ -24,9 +25,9 @@ export function CartProvider({ children }) {
     }
   }, [items])
 
-  const addItem = useCallback((product, option = '', quantity = 1) => {
+  const addItem = useCallback((product, option = '', quantity = 1, sizeLabel = null) => {
     const chosenOption = option || product.options?.[0] || 'Clásico'
-    const key = `${product.id || product.name}::${chosenOption}`
+    const key = `${product.id || product.name}::${sizeLabel || ''}::${chosenOption}`
     const qty = Math.max(1, Number(quantity) || 1)
 
     setItems((current) => {
@@ -47,6 +48,7 @@ export function CartProvider({ children }) {
           unitPrice: product.price,
           image: product.image,
           option: chosenOption,
+          sizeLabel,
           quantity: qty,
         },
       ]
