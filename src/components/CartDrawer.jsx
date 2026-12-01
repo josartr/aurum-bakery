@@ -1,46 +1,76 @@
 import { useState } from 'react'
+import { useAuth } from '../context/AuthContext'
 import { useCart } from '../hooks/useCart'
+import { getErrorMessage, orderService, redirectToWebpay } from '../services'
 import { formatCurrency } from '../utils/formatters'
 import MediaImage from './MediaImage'
 
+// Solo para MOSTRAR el total estimado. El backend aplica la misma regla y es quien cobra.
 const DELIVERY_FEE = 4500
 
 export default function CartDrawer({ isOpen, onClose, onNavigate }) {
-  const { items, subtotal, updateQuantity, removeItem, clearCart } = useCart()
+  const { items, subtotal, updateQuantity, removeItem } = useCart()
+  const { user, isAuthenticated } = useAuth()
   const [deliveryType, setDeliveryType] = useState('retiro')
   const [customerName, setCustomerName] = useState('')
   const [deliveryAddress, setDeliveryAddress] = useState('')
   const [notes, setNotes] = useState('')
-  const [confirmedOrder, setConfirmedOrder] = useState(null)
+  const [error, setError] = useState('')
+  const [paying, setPaying] = useState(false)
 
   if (!isOpen) return null
 
   const deliveryFee = deliveryType === 'despacho' && items.length > 0 ? DELIVERY_FEE : 0
   const total = subtotal + deliveryFee
+  // Ítems agregados con el catálogo local (sin backend) tienen id de texto y no se pueden comprar.
+  const hasInvalidItems = items.some((item) => !Number.isInteger(item.productId))
 
-  function handleConfirm(event) {
+  async function handleConfirm(event) {
     event.preventDefault()
-    const folio = `AUR-${Math.floor(1000 + Math.random() * 9000)}`
-    setConfirmedOrder({
-      folio,
-      customerName: customerName.trim() || 'Invitado',
-      deliveryLabel:
-        deliveryType === 'despacho'
-          ? `Despacho programado · ${deliveryAddress.trim()}`
-          : 'Retiro en tienda · Av. Providencia 1234',
-      items: [...items],
-      total,
-    })
-    clearCart()
+    setError('')
+
+    if (!isAuthenticated) {
+      setError('Debes iniciar sesión para pagar tu pedido.')
+      return
+    }
+    if (hasInvalidItems) {
+      setError('Hay productos que no están sincronizados con el servidor. Quítalos y vuelve a agregarlos desde el catálogo.')
+      return
+    }
+
+    // Fíjate: NO enviamos precios. Solo qué producto, qué tamaño y cuántos.
+    const payload = {
+      items: items.map((item) => ({
+        productId: item.productId,
+        sizeLabel: item.sizeLabel || null,
+        option: item.option,
+        quantity: item.quantity,
+      })),
+      deliveryType: deliveryType === 'despacho' ? 'DESPACHO' : 'RETIRO',
+      customerName: customerName.trim() || user?.fullName || 'Cliente',
+      deliveryAddress: deliveryType === 'despacho' ? deliveryAddress.trim() : null,
+      notes: notes.trim() || null,
+    }
+
+    setPaying(true)
+    try {
+      // 1. Backend crea el pedido y la transacción → { buyOrder, total, token, url }
+      const { data } = await orderService.checkout(payload)
+      // 2. El navegador viaja a Webpay con el token (el carrito se vacía al volver con pago aprobado)
+      redirectToWebpay(data.url, data.token)
+    } catch (err) {
+      setError(getErrorMessage(err, 'No fue posible iniciar el pago.'))
+      setPaying(false)
+    }
   }
 
-  function handleClose() {
-    setConfirmedOrder(null)
+  function goToLogin() {
     onClose()
+    onNavigate('login')
   }
 
   return (
-    <div className="drawer-backdrop" role="presentation" onClick={handleClose}>
+    <div className="drawer-backdrop" role="presentation" onClick={onClose}>
       <aside
         className="cart-drawer"
         role="dialog"
@@ -53,40 +83,13 @@ export default function CartDrawer({ isOpen, onClose, onNavigate }) {
             <p className="eyebrow">Selección artesanal</p>
             <h2>Tu bolsa</h2>
           </div>
-          <button type="button" className="drawer-close" onClick={handleClose} aria-label="Cerrar bolsa">
+          <button type="button" className="drawer-close" onClick={onClose} aria-label="Cerrar bolsa">
             ×
           </button>
         </div>
 
         <div className="cart-drawer-body">
-          {confirmedOrder ? (
-            <div className="drawer-receipt">
-              <p className="eyebrow">Reserva confirmada</p>
-              <h3>Gracias, {confirmedOrder.customerName}</h3>
-              <p className="drawer-receipt-meta">
-                Folio <strong>{confirmedOrder.folio}</strong> · {confirmedOrder.deliveryLabel}
-              </p>
-              <ul className="drawer-receipt-items">
-                {confirmedOrder.items.map((item) => (
-                  <li key={item.key}>
-                    <span>{item.quantity} × {item.name} ({item.option})</span>
-                    <strong>{formatCurrency(item.unitPrice * item.quantity)}</strong>
-                  </li>
-                ))}
-              </ul>
-              <div className="drawer-receipt-total">
-                <span>Total estimado</span>
-                <strong>{formatCurrency(confirmedOrder.total)}</strong>
-              </div>
-              <button
-                type="button"
-                className="button button-primary drawer-full-btn"
-                onClick={handleClose}
-              >
-                Continuar explorando
-              </button>
-            </div>
-          ) : items.length === 0 ? (
+          {items.length === 0 ? (
             <div className="drawer-empty">
               <p>Tu bolsa está vacía.</p>
               <small>Explora nuestras tortas, dulces y panadería de masa madre para armar tu pedido.</small>
@@ -94,7 +97,7 @@ export default function CartDrawer({ isOpen, onClose, onNavigate }) {
                 type="button"
                 className="button button-primary"
                 onClick={() => {
-                  handleClose()
+                  onClose()
                   onNavigate('catalogo')
                 }}
               >
@@ -108,7 +111,9 @@ export default function CartDrawer({ isOpen, onClose, onNavigate }) {
                   <article className="drawer-item" key={item.key}>
                     <MediaImage src={item.image} alt={item.name} className="drawer-item-img" />
                     <div className="drawer-item-info">
-                      <span className="drawer-item-meta">{item.category} · {item.option}</span>
+                      <span className="drawer-item-meta">
+                        {item.category} · {item.sizeLabel ? `${item.sizeLabel} · ` : ''}{item.option}
+                      </span>
                       <h3>{item.name}</h3>
                       <strong className="tabular-price">{formatCurrency(item.unitPrice * item.quantity)}</strong>
                       <div className="drawer-item-actions">
@@ -148,10 +153,9 @@ export default function CartDrawer({ isOpen, onClose, onNavigate }) {
                   <input
                     id="drawer-name"
                     type="text"
-                    placeholder="Tu nombre"
+                    placeholder={user?.fullName || 'Tu nombre'}
                     value={customerName}
                     onChange={(event) => setCustomerName(event.target.value)}
-                    required
                   />
                 </div>
                 <div className="form-field">
@@ -202,9 +206,16 @@ export default function CartDrawer({ isOpen, onClose, onNavigate }) {
                     <strong className="tabular-price">{formatCurrency(total)}</strong>
                   </div>
                 </div>
-                <button type="submit" className="button button-primary drawer-full-btn">
-                  Confirmar pedido
-                </button>
+                {error && <p className="form-error" role="alert">{error}</p>}
+                {isAuthenticated ? (
+                  <button type="submit" className="button button-primary drawer-full-btn" disabled={paying}>
+                    {paying ? 'Conectando con Webpay…' : 'Pagar con Webpay'}
+                  </button>
+                ) : (
+                  <button type="button" className="button button-primary drawer-full-btn" onClick={goToLogin}>
+                    Inicia sesión para pagar
+                  </button>
+                )}
               </form>
             </>
           )}

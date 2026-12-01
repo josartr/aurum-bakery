@@ -16,6 +16,8 @@ import Catalogo from './pages/Catalogo'
 import Nosotros from './pages/Nosotros'
 import Eventos from './pages/Eventos'
 import Contacto from './pages/Contacto'
+import PagoResultado from './pages/PagoResultado'
+import MisPedidos from './pages/MisPedidos'
 
 const routeByPage = {
     inicio: '/',
@@ -26,7 +28,12 @@ const routeByPage = {
     login: '/login',
     register: '/register',
     admin: '/admin',
+    pedidos: '/mis-pedidos',
+    pago: '/pago/resultado',
 }
+
+// Páginas que no aparecen en el menú principal pero sí se pueden navegar
+const extraPages = ['login', 'register', 'admin', 'pedidos', 'pago']
 
 function AppContent() {
     const location = useLocation()
@@ -44,7 +51,7 @@ function AppContent() {
 
         const safePage =
             pages.includes(normalizedPage) ||
-            ['login', 'register', 'admin'].includes(normalizedPage)
+            extraPages.includes(normalizedPage)
                 ? normalizedPage
                 : 'inicio'
 
@@ -61,11 +68,19 @@ function AppContent() {
     const content = {
         login: <LoginPage onNavigate={handleNavigate} />,
         register: <RegisterPage onNavigate={handleNavigate} />,
+        // Restricción por rol en el frontend: solo ADMIN y SELLER entran al panel
         admin: (
-            <ProtectedRoute requiredRole="ADMIN">
+            <ProtectedRoute roles={['ADMIN', 'SELLER']}>
                 <AdminDashboardPage />
             </ProtectedRoute>
         ),
+        // Cualquier usuario con sesión
+        pedidos: (
+            <ProtectedRoute>
+                <MisPedidos />
+            </ProtectedRoute>
+        ),
+        pago: <PagoResultado onNavigate={handleNavigate} />,
         inicio: <Inicio onNavigate={handleNavigate} />,
         catalogo: <Catalogo onOpenCart={() => setCartOpen(true)} />,
         nosotros: <Nosotros onNavigate={handleNavigate} />,
@@ -94,6 +109,8 @@ function AppRoutes() {
             <Route path="/login" element={<AppContent />} />
             <Route path="/register" element={<AppContent />} />
             <Route path="/admin" element={<AppContent />} />
+            <Route path="/mis-pedidos" element={<AppContent />} />
+            <Route path="/pago/resultado" element={<AppContent />} />
             <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
     )

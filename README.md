@@ -17,9 +17,26 @@ Sitio web de **Aurum Bakery**, pastelería artesanal y taller en Providencia, Sa
 - **Carrito lateral (`CartDrawer`)**: Estado global (`CartContext`) con persistencia en `localStorage`, control de cantidades, selección de retiro en tienda o despacho y resumen de pedido.
 - **Identidad visual unificada**: Cabecera y pie de página en petróleo profundo (`#0D3B44`), superficies en alabastro (`#FAF8F4`), acentos en oro champagne (`#C9A449`), isotipo SVG propio (`BrandLogo`, `favicon.svg`) y navegación por hash routing sin servidor adicional.
 
+## Integración con el backend (EP3)
+
+El frontend consume la API REST del repositorio `aurum-bakery-backend` a través del API Gateway (`VITE_API_URL=http://localhost:8080/api/v1`, ver `.env.example`).
+
+| Capa | Archivo | Qué hace |
+| :--- | :--- | :--- |
+| Cliente HTTP | `src/services/api.js` | Instancia de **axios** con `baseURL`, interceptor que agrega `Authorization: Bearer <JWT>` y manejo de `401` (cierra sesión → `#/login`) |
+| Servicios | `src/services/*Service.js` | Una función por endpoint (`authService`, `productService`, `orderService`, `contactService`, `bffService`) |
+| Sesión | `src/context/AuthContext.jsx` | Guarda token y usuario en `localStorage`, restaura la sesión al recargar **solo si el JWT no expiró**, cierre automático al vencer y `hasRole(...)` |
+| Restricciones | `src/components/ProtectedRoute.jsx`, `Header.jsx` | Rutas y menú según rol: `ADMIN` (panel completo), `SELLER` (productos y órdenes, solo lectura), `CLIENT` (tienda y mis pedidos) |
+| Catálogo | `src/hooks/useCatalog.js` | `GET /bff/catalog-view`; precios, stock y tamaños vienen del backend |
+| Pago | `src/components/CartDrawer.jsx`, `src/pages/PagoResultado.jsx` | `POST /orders/checkout` → redirección a **Webpay Plus** → retorno a `#/pago/resultado` |
+
+Usuarios de prueba: `admin@tienda.cl / admin123`, `vendedor@tienda.cl / vendedor123`, o crea un cliente en `#/register`. Tarjeta de prueba Webpay: VISA `4051 8856 0044 6623`, CVV `123` (RUT `11.111.111-1`, clave `123`).
+
 ## Tecnologías
 
 - React 19
+- Axios (consumo de API REST con JWT)
+- React Router (HashRouter + rutas protegidas)
 - Vite 8
 - JavaScript moderno (ES Modules)
 - CSS personalizado y responsive (`index.css`, `App.css`)

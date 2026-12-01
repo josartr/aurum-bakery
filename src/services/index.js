@@ -1,5 +1,6 @@
-export { default as api } from './api'
+export { default as api, getErrorMessage } from './api'
 export { authService } from './authService'
 export { productService } from './productService'
 export { contactService } from './contactService'
 export { bffService } from './bffService'
+export { orderService, redirectToWebpay } from './orderService'
