@@ -7,12 +7,17 @@ import api from './api'
 export const authService = {
   async login(credentials) {
     const { data } = await api.post('/auth/login', credentials)
-    return data // { token, email, role, fullName, _links }
+    return data // { token, refreshToken, email, role, fullName, _links }
   },
 
   async register(payload) {
     const { data } = await api.post('/auth/register', payload)
-    return data // el registro también devuelve un JWT: el usuario queda logueado
+    return data // el registro también devuelve un JWT y refreshToken
+  },
+
+  async refresh(refreshToken) {
+    const { data } = await api.post('/auth/refresh', { refreshToken })
+    return data // { token, refreshToken, email, role, fullName, _links }
   },
 }
 

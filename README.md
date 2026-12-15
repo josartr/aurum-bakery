@@ -35,13 +35,14 @@ Usuarios de prueba: `admin@tienda.cl / admin123`, `vendedor@tienda.cl / vendedor
 ## Tecnologías
 
 - React 19
-- Axios (consumo de API REST con JWT)
+- Bootstrap 5 (grilla responsiva y utilidades en `main.jsx`, `Nosotros.jsx`, `Footer.jsx`, `AdminDashboardPage.jsx`)
+- Axios (consumo de API REST con JWT y renovación automática vía `refreshToken`)
 - React Router (HashRouter + rutas protegidas)
 - Vite 8
 - JavaScript moderno (ES Modules)
 - CSS personalizado y responsive (`index.css`, `App.css`)
 - Google Fonts: `Playfair Display` y `DM Sans`
-- Vitest + Testing Library (`@testing-library/react`, `jsdom`) y ESLint
+- Vitest + Testing Library (`@testing-library/react`, `jsdom`, `@vitest/coverage-v8`) y ESLint
 
 ## Ejecutar localmente
 
@@ -68,10 +69,10 @@ Revisar calidad del código (lint):
 npm run lint
 ```
 
-Ejecutar pruebas unitarias y de componentes:
+Ejecutar pruebas unitarias y reporte de cobertura:
 
 ```bash
-npx vitest run
+npx vitest run --coverage
 ```
 
 ## Estructura
@@ -84,36 +85,45 @@ src/
 │   └── images/                # 24 fotografías de catálogo, héroes y secciones editoriales
 ├── components/
 │   ├── BrandLogo.jsx          # Isotipo BrandMark e ícono CartIcon
-│   ├── CartDrawer.jsx         # Panel lateral del carrito y confirmación de pedido
-│   ├── Footer.jsx             # Pie de página institucional y navegación
-│   ├── Header.jsx             # Cabecera principal y acceso al carrito
+│   ├── CartDrawer.jsx         # Panel lateral del carrito y checkout con Webpay Plus
+│   ├── Footer.jsx             # Pie de página institucional con grilla Bootstrap y enlaces semánticos
+│   ├── Header.jsx             # Cabecera principal, navegación por rol y acceso al carrito
 │   ├── MediaImage.jsx         # Carga de imágenes con skeleton y fallback vectorial
-│   └── ProductSkeleton.jsx    # Marcadores skeleton minimalistas para la grilla
+│   ├── ProductSkeleton.jsx    # Marcadores skeleton minimalistas para la grilla
+│   └── ProtectedRoute.jsx     # Guardia de rutas según autenticación y roles (ADMIN, SELLER, CLIENT)
 ├── context/
+│   ├── AuthContext.jsx        # Sesión JWT + refreshToken persistente, renovación proactiva y roles
 │   ├── CartContext.jsx        # Provider y persistencia del carrito en localStorage
 │   └── cartContextObject.js   # Definición del contexto del carrito
 ├── data/
-│   ├── pages.js               # Rutas válidas de la SPA
-│   └── products.js            # Catálogo completo con categorías, opciones y tamaños
+│   ├── pages.js               # Rutas principales de la SPA
+│   └── products.js            # Catálogo base con imágenes locales, categorías y opciones
 ├── hooks/
-│   └── useCart.js             # Hook de acceso al carrito
+│   ├── useCart.js             # Hook de acceso al carrito
+│   └── useCatalog.js          # Hook de carga del catálogo desde BFF (/bff/catalog-view)
 ├── pages/
+│   ├── AdminDashboardPage.jsx # Panel ADMIN (CRUD productos/mensajes/métricas) y SELLER (solo lectura)
 │   ├── Catalogo.jsx           # Catálogo filtrable, skeletons y modal de selección
-│   ├── Contacto.jsx           # Formulario de contacto y horario del atelier
+│   ├── Contacto.jsx           # Formulario con validación JS por campo y envío a API REST
 │   ├── Eventos.jsx            # Paquetes de mesas dulces, sabores, cotizador y FAQ
 │   ├── Inicio.jsx             # Portada, carrusel, Acerca de nosotros y destacados
-│   └── Nosotros.jsx           # Página dedicada Acerca de nosotros
+│   ├── LoginPage.jsx          # Inicio de sesión con validación JS y JWT
+│   ├── MisPedidos.jsx         # Historial de órdenes del cliente autenticado
+│   ├── Nosotros.jsx           # Historia del obrador, grilla Bootstrap y video embebido
+│   ├── PagoResultado.jsx      # Comprobante de retorno de Transbank Webpay Plus
+│   └── RegisterPage.jsx       # Registro de nuevos clientes con validación JS
+├── services/
+│   ├── api.js                 # Instancia Axios, interceptor Bearer JWT y refresh automático en 401
+│   ├── authService.js         # login, register y refresh
+│   ├── bffService.js          # catalog-view y admin-dashboard
+│   ├── contactService.js      # send, getAll, markAsRead, remove
+│   ├── orderService.js        # checkout, getMyOrders, getAll, getByBuyOrder
+│   └── productService.js      # CRUD de productos
 ├── utils/
 │   └── formatters.js          # Formateo de moneda CLP y utilidades
 ├── App.css                    # Sistema de diseño, paleta y estilos responsive
-├── App.jsx                    # Enrutamiento por hash y composición principal
+├── App.jsx                    # Enrutamiento HashRouter y rutas protegidas
 ├── index.css                  # Tipografía, variables base y reset global
-├── main.jsx                   # Punto de entrada de React
+├── main.jsx                   # Punto de entrada de React + Bootstrap 5
 └── setupTests.js              # Configuración de Testing Library para Vitest
 ```
-
-## Próximas mejoras recomendadas
-
-- Conectar los formularios de contacto y cotización de eventos a una API o servicio de mensajería transaccional.
-- Gestionar el catálogo, stock diario y pedidos desde un backend con pasarela de pagos.
-- Incorporar React Router si la aplicación requiere URLs limpias en servidor o rutas privadas.

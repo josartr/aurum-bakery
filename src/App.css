@@ -2300,3 +2300,52 @@ h2 em {
   cursor: not-allowed;
   opacity: 0.55;
 }
+
+.field-error {
+  color: #9e2a2b;
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 500;
+  margin-top: 0.25rem;
+}
+
+.nosotros-video-section {
+  margin-bottom: 4rem;
+  margin-top: 2rem;
+}
+
+.video-embed-frame {
+  aspect-ratio: 16 / 9;
+  background: var(--petrol-deep, #0d3b44);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+}
+
+.video-embed-frame iframe {
+  border: 0;
+  height: 100%;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: 100%;
+}
+
+.footer-links a {
+  color: inherit;
+  opacity: 0.85;
+  text-decoration: none;
+  transition: opacity 0.2s ease, color 0.2s ease;
+}
+
+.footer-links a:hover,
+.footer-links a:focus-visible {
+  color: var(--gold, #c9a449);
+  opacity: 1;
+}
+
+.main-nav a.nav-link {
+  text-decoration: none;
+}

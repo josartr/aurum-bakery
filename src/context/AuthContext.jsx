@@ -1,6 +1,8 @@
+/* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { TOKEN_KEY, USER_KEY } from '../services/api'
+import { REFRESH_TOKEN_KEY, TOKEN_KEY, USER_KEY } from '../services/api'
+import { authService } from '../services/authService'
 
 const AuthContext = createContext(null)
 
@@ -36,6 +38,7 @@ function readStoredSession() {
   const token = localStorage.getItem(TOKEN_KEY)
   if (!token || isTokenExpired(token)) {
     localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(REFRESH_TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
     return { token: '', user: null }
   }
@@ -55,6 +58,7 @@ export function AuthProvider({ children }) {
 
   const clearSession = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(REFRESH_TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
     setSession({ token: '', user: null })
   }, [])
@@ -64,23 +68,71 @@ export function AuthProvider({ children }) {
     navigate('/login', { replace: true })
   }, [clearSession, navigate])
 
-  // El interceptor de axios emite 'auth:logout' cuando el backend responde 401.
+  // El interceptor de axios emite 'auth:logout' cuando no se puede renovar el token,
+  // y 'auth:refreshed' cuando la renovación automática tiene éxito.
   useEffect(() => {
-    window.addEventListener('auth:logout', clearSession)
-    return () => window.removeEventListener('auth:logout', clearSession)
-  }, [clearSession])
+    function handleRefreshed(event) {
+      const data = event?.detail
+      if (!data?.token) return
+      const claims = decodeToken(data.token)
+      const nextUser = {
+        email: data.email || user?.email,
+        fullName: data.fullName || user?.fullName,
+        role: claims?.role || data.role || user?.role,
+      }
+      localStorage.setItem(USER_KEY, JSON.stringify(nextUser))
+      setSession({ token: data.token, user: nextUser })
+    }
 
-  // Cierre automático cuando el token expira, aunque el usuario no haga nada.
+    window.addEventListener('auth:logout', clearSession)
+    window.addEventListener('auth:refreshed', handleRefreshed)
+    return () => {
+      window.removeEventListener('auth:logout', clearSession)
+      window.removeEventListener('auth:refreshed', handleRefreshed)
+    }
+  }, [clearSession, user])
+
+  // Renovación proactiva 60 s antes de expirar; si falla, cierre automático.
   useEffect(() => {
     const exp = token ? decodeToken(token)?.exp : null
     if (!exp) return undefined
     const msLeft = exp * 1000 - Date.now()
-    const timer = window.setTimeout(logout, Math.max(0, msLeft))
+    const refreshDelay = Math.max(0, msLeft - 60_000)
+
+    const timer = window.setTimeout(async () => {
+      const storedRefresh = localStorage.getItem(REFRESH_TOKEN_KEY)
+      if (!storedRefresh || isTokenExpired(storedRefresh)) {
+        logout()
+        return
+      }
+      try {
+        const data = await authService.refresh(storedRefresh)
+        if (!data?.token) {
+          logout()
+          return
+        }
+        const claims = decodeToken(data.token)
+        const nextUser = {
+          email: data.email || user?.email,
+          fullName: data.fullName || user?.fullName,
+          role: claims?.role || data.role || user?.role,
+        }
+        localStorage.setItem(TOKEN_KEY, data.token)
+        if (data.refreshToken) {
+          localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken)
+        }
+        localStorage.setItem(USER_KEY, JSON.stringify(nextUser))
+        setSession({ token: data.token, user: nextUser })
+      } catch {
+        logout()
+      }
+    }, refreshDelay)
+
     return () => window.clearTimeout(timer)
-  }, [token, logout])
+  }, [token, user, logout])
 
   /**
-   * Recibe la respuesta del backend ({ token, email, role, fullName }),
+   * Recibe la respuesta del backend ({ token, refreshToken, email, role, fullName }),
    * persiste la sesión y redirige según el rol.
    */
   const login = useCallback(
@@ -97,6 +149,9 @@ export function AuthProvider({ children }) {
       }
 
       localStorage.setItem(TOKEN_KEY, nextToken)
+      if (authResponse.refreshToken) {
+        localStorage.setItem(REFRESH_TOKEN_KEY, authResponse.refreshToken)
+      }
       localStorage.setItem(USER_KEY, JSON.stringify(nextUser))
       setSession({ token: nextToken, user: nextUser })
 

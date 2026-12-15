@@ -61,14 +61,39 @@ export default function Nosotros({ onNavigate }) {
           <p className="section-side-note">Del horno a tu mesa, siempre en lotes pequeños</p>
         </div>
 
-        <div className="nosotros-pillars-grid">
+        <div className="row g-4 nosotros-pillars-grid">
           {pillars.map((item) => (
-            <article className="nosotros-pillar-card" key={item.number}>
-              <span className="nosotros-pillar-num">{item.number}</span>
-              <h3>{item.title}</h3>
-              <p>{item.description}</p>
-            </article>
+            <div className="col-12 col-md-4 d-flex" key={item.number}>
+              <article className="nosotros-pillar-card w-100">
+                <span className="nosotros-pillar-num">{item.number}</span>
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
+              </article>
+            </div>
           ))}
+        </div>
+      </section>
+
+      <section className="container nosotros-video-section" aria-label="Video del proceso artesanal">
+        <div className="row g-4 align-items-center">
+          <div className="col-12 col-lg-5">
+            <p className="eyebrow">Detrás del horno</p>
+            <h2>El arte del hojaldrado y la <em>pastelería francesa</em></h2>
+            <p className="home-about-lead">
+              Cada mañana comenzamos antes del amanecer laminando masas con mantequilla fresca y horneando en lotes pequeños para conservar el aroma, el crocante y la frescura del atelier.
+            </p>
+          </div>
+          <div className="col-12 col-lg-7">
+            <div className="video-embed-frame">
+              <iframe
+                src="https://www.youtube.com/embed/hJxaVD6eVyk"
+                title="Proceso artesanal de pastelería y bollería francesa — Aurum Bakery"
+                loading="lazy"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          </div>
         </div>
       </section>
 

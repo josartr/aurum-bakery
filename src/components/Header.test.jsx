@@ -18,7 +18,7 @@ describe('Componente Header', () => {
     fireEvent.click(menuButton)
     expect(menuButton).toHaveAttribute('aria-expanded', 'true')
 
-    fireEvent.click(screen.getByRole('button', { name: /^Catalogo$/i }))
+    fireEvent.click(screen.getByRole('link', { name: /^Catalogo$/i }))
 
     expect(onNavigate).toHaveBeenCalledWith('catalogo')
     expect(menuButton).toHaveAttribute('aria-expanded', 'false')
