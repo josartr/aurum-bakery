@@ -86,10 +86,11 @@ export default function Nosotros({ onNavigate }) {
           <div className="col-12 col-lg-7">
             <div className="video-embed-frame">
               <iframe
-                src="https://www.youtube.com/embed/hJxaVD6eVyk"
+                src="https://www.youtube.com/embed/hJxaVD6eAtc"
                 title="Proceso artesanal de pastelería y bollería francesa — Aurum Bakery"
                 loading="lazy"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
               />
             </div>
