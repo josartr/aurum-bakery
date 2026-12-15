@@ -27,33 +27,48 @@ function Header({ page, onNavigate, onOpenCart }) {
             <span>Aurum Bakery</span>
           </button>
 
-          <nav id="main-navigation" className={`main-nav ${menuOpen ? 'is-open' : ''}`}>
+          <nav id="main-navigation" className={`main-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Navegación principal">
             {pages.map((item) => (
-                <button
+                <a
                     key={item}
+                    href={item === 'inicio' ? '#/' : `#/${item}`}
                     className={page === item ? 'nav-link active' : 'nav-link'}
-                    onClick={() => navigate(item)}
+                    aria-current={page === item ? 'page' : undefined}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      navigate(item)
+                    }}
                 >
                   {item[0].toUpperCase() + item.slice(1)}
-                </button>
+                </a>
             ))}
 
             {/* El menú cambia según el rol: cada usuario solo ve lo que puede usar */}
             {hasRole('ADMIN', 'SELLER') && (
-                <button
+                <a
+                    href="#/admin"
                     className={page === 'admin' ? 'nav-link active' : 'nav-link'}
-                    onClick={() => navigate('admin')}
+                    aria-current={page === 'admin' ? 'page' : undefined}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      navigate('admin')
+                    }}
                 >
                   {hasRole('ADMIN') ? 'Admin' : 'Panel vendedor'}
-                </button>
+                </a>
             )}
             {hasRole('CLIENT') && (
-                <button
+                <a
+                    href="#/mis-pedidos"
                     className={page === 'pedidos' ? 'nav-link active' : 'nav-link'}
-                    onClick={() => navigate('pedidos')}
+                    aria-current={page === 'pedidos' ? 'page' : undefined}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      navigate('pedidos')
+                    }}
                 >
                   Mis pedidos
-                </button>
+                </a>
             )}
           </nav>
 
