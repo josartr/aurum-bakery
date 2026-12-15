@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import { useEffect, useState } from 'react'
 import { getErrorMessage, orderService } from '../services'
 import { formatCurrency } from '../utils/formatters'

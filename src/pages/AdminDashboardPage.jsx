@@ -82,12 +82,29 @@ export default function AdminDashboardPage() {
     event.preventDefault()
     setError('')
 
+    const cleanName = form.name.trim()
+    const parsedPrice = Number(form.price)
+    const parsedStock = Number(form.stock)
+
+    if (cleanName.length < 2) {
+      setError('El nombre del producto debe tener al menos 2 caracteres.')
+      return
+    }
+    if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
+      setError('El precio debe ser un número mayor o igual a 0.')
+      return
+    }
+    if (Number.isNaN(parsedStock) || parsedStock < 0) {
+      setError('El stock debe ser un número mayor o igual a 0.')
+      return
+    }
+
     // Mismo formato que ProductRequest en el backend
     const payload = {
-      name: form.name.trim(),
+      name: cleanName,
       description: form.description.trim(),
-      price: Number(form.price),
-      stock: Number(form.stock),
+      price: parsedPrice,
+      stock: parsedStock,
       category: form.category,
       imageUrl: form.imageUrl.trim() || null,
     }
@@ -130,6 +147,21 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function handleDeleteMessage(message) {
+    if (!window.confirm(`¿Eliminar mensaje de "${message.name}"?`)) return
+    try {
+      await contactService.remove(message.id) // DELETE → 204 No Content
+      setMessages((current) => current.filter((m) => m.id !== message.id))
+      if (message.status === 'UNREAD') {
+        setStats((current) =>
+          current ? { ...current, unreadMessagesCount: Math.max(0, current.unreadMessagesCount - 1) } : current,
+        )
+      }
+    } catch (err) {
+      setError(getErrorMessage(err, 'No se pudo eliminar el mensaje.'))
+    }
+  }
+
   const paidTotal = orders
     .filter((order) => order.status === 'PAID')
     .reduce((sum, order) => sum + Number(order.total), 0)
@@ -154,34 +186,44 @@ export default function AdminDashboardPage() {
         </section>
       ) : (
         <>
-          <section className="container stats-grid">
-            {isAdmin && (
-              <article className="panel-card">
-                <p className="eyebrow">Usuarios</p>
-                <h2>{stats?.totalUsers ?? 0}</h2>
-              </article>
-            )}
-            <article className="panel-card">
-              <p className="eyebrow">Productos</p>
-              <h2>{products.length}</h2>
-            </article>
-            <article className="panel-card">
-              <p className="eyebrow">Ventas pagadas</p>
-              <h2>{formatCurrency(paidTotal)}</h2>
-            </article>
-            {isAdmin && (
-              <article className="panel-card">
-                <p className="eyebrow">Mensajes sin leer</p>
-                <h2>{stats?.unreadMessagesCount ?? 0}</h2>
-              </article>
-            )}
+          <section className="container mb-4" aria-label="Resumen de métricas">
+            <div className="row g-3">
+              {isAdmin && (
+                <div className="col-12 col-sm-6 col-lg-3">
+                  <article className="panel-card h-100">
+                    <p className="eyebrow">Usuarios</p>
+                    <h2>{stats?.totalUsers ?? 0}</h2>
+                  </article>
+                </div>
+              )}
+              <div className={isAdmin ? 'col-12 col-sm-6 col-lg-3' : 'col-12 col-sm-6'}>
+                <article className="panel-card h-100">
+                  <p className="eyebrow">Productos</p>
+                  <h2>{products.length}</h2>
+                </article>
+              </div>
+              <div className={isAdmin ? 'col-12 col-sm-6 col-lg-3' : 'col-12 col-sm-6'}>
+                <article className="panel-card h-100">
+                  <p className="eyebrow">Ventas pagadas</p>
+                  <h2>{formatCurrency(paidTotal)}</h2>
+                </article>
+              </div>
+              {isAdmin && (
+                <div className="col-12 col-sm-6 col-lg-3">
+                  <article className="panel-card h-100">
+                    <p className="eyebrow">Mensajes sin leer</p>
+                    <h2>{stats?.unreadMessagesCount ?? 0}</h2>
+                  </article>
+                </div>
+              )}
+            </div>
           </section>
 
           <section className={`container ${isAdmin ? 'admin-grid' : ''}`}>
             {isAdmin && (
               <div className="panel-card">
                 <p className="eyebrow">{editingId ? 'Editar producto' : 'Crear producto'}</p>
-                <form onSubmit={handleSubmit} className="auth-form">
+                <form onSubmit={handleSubmit} className="auth-form" noValidate>
                   <label>
                     <span>Nombre</span>
                     <input name="name" value={form.name} onChange={handleChange} required />
@@ -315,11 +357,16 @@ export default function AdminDashboardPage() {
                         <div className="small">{message.email} · {formatDate(message.createdAt)}</div>
                         <div><strong>{message.subject}</strong></div>
                         <p>{message.message}</p>
-                        {message.status === 'UNREAD' && (
-                          <button type="button" className="text-button" onClick={() => handleMarkAsRead(message.id)}>
-                            Marcar como leído
+                        <div className="d-flex gap-3 mt-2">
+                          {message.status === 'UNREAD' && (
+                            <button type="button" className="text-button" onClick={() => handleMarkAsRead(message.id)}>
+                              Marcar como leído
+                            </button>
+                          )}
+                          <button type="button" className="text-button" onClick={() => handleDeleteMessage(message)}>
+                            Eliminar
                           </button>
-                        )}
+                        </div>
                       </div>
                     ))}
                   </div>

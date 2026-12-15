@@ -4,10 +4,31 @@ import MediaImage from '../components/MediaImage'
 import { contactService } from '../services'
 import { formatCurrency } from '../utils/formatters'
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE_REGEX = /^[+\d\s()-]{8,20}$/
+
 export default function Contacto({ quote = null }) {
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [loading, setLoading] = useState(false)
+
+  function validatePayload(payload) {
+    const errors = {}
+    if (!payload.name || payload.name.length < 2) {
+      errors.name = 'Ingresa tu nombre completo (mínimo 2 caracteres).'
+    }
+    if (!payload.email || !EMAIL_REGEX.test(payload.email)) {
+      errors.email = 'Ingresa un correo electrónico válido (ej. nombre@correo.cl).'
+    }
+    if (payload.phone && !PHONE_REGEX.test(payload.phone)) {
+      errors.phone = 'Ingresa un teléfono válido (ej. +56 9 1234 5678).'
+    }
+    if (!payload.message || payload.message.length < 10) {
+      errors.message = 'Cuéntanos un poco más en tu mensaje (mínimo 10 caracteres).'
+    }
+    return errors
+  }
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -16,11 +37,19 @@ export default function Contacto({ quote = null }) {
     const form = event.currentTarget
     const formData = new FormData(form)
     const payload = {
-      name: formData.get('name'),
-      email: formData.get('email'),
-      phone: formData.get('phone') || '',
-      subject: formData.get('subject') || formData.get('reason') || 'Consulta',
-      message: formData.get('message'),
+      name: String(formData.get('name') || '').trim(),
+      email: String(formData.get('email') || '').trim(),
+      phone: String(formData.get('phone') || '').trim(),
+      subject: String(formData.get('subject') || formData.get('reason') || 'Consulta').trim(),
+      message: String(formData.get('message') || '').trim(),
+    }
+
+    const validationErrors = validatePayload(payload)
+    setFieldErrors(validationErrors)
+    if (Object.keys(validationErrors).length > 0) {
+      setSubmitted(false)
+      setError('Revisa los campos marcados antes de enviar tu consulta.')
+      return
     }
 
     setLoading(true)
@@ -29,6 +58,7 @@ export default function Contacto({ quote = null }) {
     try {
       await contactService.send(payload)
       setSubmitted(true)
+      setFieldErrors({})
       form.reset()
     } catch (err) {
       setError(err?.response?.data?.message || 'No se pudo enviar tu mensaje. Intenta nuevamente.')
@@ -64,18 +94,47 @@ export default function Contacto({ quote = null }) {
             <div><span>Visítanos</span><strong>Av. Providencia 1234, Santiago</strong></div>
           </div>
         </aside>
-        <form className="contact-form" onSubmit={handleSubmit}>
+        <form className="contact-form" onSubmit={handleSubmit} noValidate>
           <div className="form-field">
             <label htmlFor="name">Nombre completo</label>
-            <input id="name" name="name" type="text" placeholder="Tu nombre" required />
+            <input
+              id="name"
+              name="name"
+              type="text"
+              autoComplete="name"
+              placeholder="Ej. Camila Soto"
+              aria-invalid={Boolean(fieldErrors.name)}
+              aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
+              required
+            />
+            {fieldErrors.name && <span id="contact-name-error" className="field-error" role="alert">{fieldErrors.name}</span>}
           </div>
           <div className="form-field">
             <label htmlFor="email">Correo electrónico</label>
-            <input id="email" name="email" type="email" placeholder="tucorreo@ejemplo.com" required />
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="tucorreo@ejemplo.com"
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? 'contact-email-error' : undefined}
+              required
+            />
+            {fieldErrors.email && <span id="contact-email-error" className="field-error" role="alert">{fieldErrors.email}</span>}
           </div>
           <div className="form-field">
             <label htmlFor="phone">Teléfono</label>
-            <input id="phone" name="phone" type="tel" placeholder="+56 9 1234 5678" />
+            <input
+              id="phone"
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="+56 9 1234 5678"
+              aria-invalid={Boolean(fieldErrors.phone)}
+              aria-describedby={fieldErrors.phone ? 'contact-phone-error' : undefined}
+            />
+            {fieldErrors.phone && <span id="contact-phone-error" className="field-error" role="alert">{fieldErrors.phone}</span>}
           </div>
           <div className="form-field">
             <label htmlFor="reason">¿En qué podemos ayudarte?</label>
@@ -97,13 +156,16 @@ export default function Contacto({ quote = null }) {
               defaultValue={quote
                 ? `Solicito cotización de ${quote.offering} para ${quote.guests} invitados. Logística: ${quote.service}. Presupuesto estimado: ${formatCurrency(quote.estimate)}.${quote.extraNotes ? ` ${quote.extraNotes}.` : ''}`
                 : ''}
+              aria-invalid={Boolean(fieldErrors.message)}
+              aria-describedby={fieldErrors.message ? 'contact-message-error' : undefined}
               required
             />
+            {fieldErrors.message && <span id="contact-message-error" className="field-error" role="alert">{fieldErrors.message}</span>}
           </div>
           <button className="button button-primary" type="submit" disabled={loading}>
             {loading ? 'Enviando...' : 'Enviar consulta'}
           </button>
-          {error && <p className="form-error">{error}</p>}
+          {error && <p className="form-error" role="alert">{error}</p>}
           {submitted && (
             <p className="form-success" role="status">
               Gracias por escribirnos. Tu solicitud ha sido recibida por nuestro equipo.
